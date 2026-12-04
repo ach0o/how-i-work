@@ -1,6 +1,6 @@
 ---
 name: how-i-work
-description: Profile how you work from your own Claude Code session logs — when, where, what and how you ask, delegate and correct — and find a few things to try differently. Runs locally on ~/.claude/projects and writes an HTML page; the script sends nothing, and Claude reads only the counts and a few matching prompts, as in any session. Use when the user says "/how-i-work", "how i work", "내가 일하는 방식", "업무 방식 분석", "내 세션 분석해줘", or asks how they use Claude Code; also "한 해 돌아보기", "올해 돌아보기", "year in review" or `/how-i-work year`. Args: number of days (default 30), or `year [YYYY]`.
+description: Profile how you work from your own Claude Code session logs — when, where, what and how you ask, delegate and correct — and find a few things to try differently. Runs locally on ~/.claude/projects and writes an HTML page; the script sends nothing, and Claude reads only the counts and a few matching prompts, as in any session. Use when the user says "/how-i-work", "how i work", "내가 일하는 방식", "업무 방식 분석", "내 세션 분석해줘", or asks how they use Claude Code; also "한 해 돌아보기", "올해 돌아보기", "year in review" or `/how-i-work year`. With a saved result it first asks: see the last result, run again, look back, or talk about improving. Args: `new` or a number of days to run again, `last`, or `year [YYYY]`.
 ---
 
 # how-i-work
@@ -8,6 +8,31 @@ description: Profile how you work from your own Claude Code session logs — whe
 The reader is the person who runs it, looking at their own way of working to
 find what to change. The page is for them, not for sharing: it may quote their
 own prompts.
+
+## 0. Ask what they want before counting anything
+
+A run takes minutes and about 40k tokens, so never start one just because the
+skill was called. Look for a saved result first:
+
+```bash
+DATA="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/how-i-work"
+ls "$DATA" 2>/dev/null; python3 -c 'import json,sys; R=json.load(open(sys.argv[1])); T=R.get("type") or {}; print(R["generated"], T.get("code"), T.get("name"))' "$DATA/latest.json" 2>/dev/null
+```
+
+- No `latest.json`: this is the first run. Go to step 1.
+- The args or the user's words already say which one they want (`new`, a number
+  of days, `last`, `year`, "지난 결과 보여줘", "뭐부터 고칠까"): do that one.
+- Otherwise ask with one AskUserQuestion, in the user's language, with the date
+  and type of the saved result in the question:
+
+| Choice | What to do | Rescan |
+|---|---|---|
+| 지난 결과 보기 | `open "$DATA/latest.html"`, and give the type and the 3 improvements from `latest-findings.json` in a few lines | no |
+| 새로 분석하기 | steps 1 to 4 | yes |
+| 과거와 비교하기 | 2 or more monthly snapshots: "Year in review" below. Only one: compare this window with the previous one from `value` and `prev` in `latest.json`, and say that months add up with each run | no |
+| 개선 방법 묻기 | read `latest.json` and `latest-findings.json`, ask which improvement to work on if unclear, and propose one concrete change; make it only after a yes | no |
+
+If the saved result is over 30 days old, say so and recommend running again.
 
 ## 1. Count — the script does the numbers
 
@@ -99,6 +124,16 @@ python3 "${CLAUDE_SKILL_DIR}/profile.py" --from "$SCRATCH/how-i-work.json" \
   --findings "$SCRATCH/findings.json" --out "$SCRATCH/how-i-work.html"
 ```
 
+When it renders, save it as the last result for step 0 (never the TSV, which
+holds the prompts):
+
+```bash
+DATA="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/how-i-work"; mkdir -p "$DATA"
+cp "$SCRATCH/how-i-work.html" "$DATA/latest.html"
+cp "$SCRATCH/how-i-work.json" "$DATA/latest.json"
+cp "$SCRATCH/findings.json" "$DATA/latest-findings.json"
+```
+
 The script writes the TL;DR sentence itself from the type (balanced axes are
 named as balanced) and appends 「먼저 해 볼 것은 {try_first}입니다」. If the JSON
 does not fit the template, the script lists what is wrong; fix the JSON and run
@@ -134,7 +169,7 @@ and run it now to save this month's.
 
 ## 4. Hand over
 
-Open the page for the user (`open` on macOS) and give its path. Do not upload,
+Open `$DATA/latest.html` for the user (`open` on macOS) and give its path. Do not upload,
 publish or share it; if the user wants to share, offer a copy with the quotes
 and repo names removed. If the user wants numbers for a team dashboard, run the
 script again with `--share "$SCRATCH/how-i-work-share.json"`: numbers and the
