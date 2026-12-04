@@ -81,6 +81,12 @@ NOT_TYPED = ("<local-command", "<task-notification", "<artifact-content-authored
              "<bash-stdout", "<bash-stderr", "Caveat:", "This session is being continued", "(Bash completed")
 
 
+def is_automated(rec):
+    """Started by a script. Claude Desktop marks typed prompts promptSource "sdk" too, so the entrypoint decides."""
+    entry = rec.get("entrypoint")
+    return entry.startswith("sdk") if entry else rec.get("promptSource") == "sdk"
+
+
 def is_real_prompt(rec, txt):
     """A request the person typed: not a background-task notice, a shell echo or a note the app added."""
     if rec.get("isMeta") or rec.get("isSidechain") or rec.get("promptSource") == "system":
@@ -142,7 +148,7 @@ def scan(days):
                         local["prs"].add(rec.get("prUrl"))
                         continue
                     if typ == "user" and sess["auto"] is None and not rec.get("isSidechain"):
-                        sess["auto"] = str(rec.get("entrypoint", "")).startswith("sdk") or rec.get("promptSource") == "sdk"
+                        sess["auto"] = is_automated(rec)
                         sess["repo"] = repo_of_cwd(rec.get("cwd")) or sess["repo"]
                     if typ == "user":
                         c = rec.get("message", {}).get("content")
@@ -932,6 +938,8 @@ def self_test():
     now = dt.datetime(2026, 1, 1, 10, 0)
     assert active_minutes([now, now + dt.timedelta(minutes=10), now + dt.timedelta(minutes=100)]) == 10
     assert is_real_prompt({"message": {"content": "hi"}}, "hi")
+    assert not is_automated({"entrypoint": "claude-desktop", "promptSource": "sdk"}) and not is_automated({"entrypoint": "cli"})
+    assert is_automated({"entrypoint": "sdk-cli"}) and is_automated({"promptSource": "sdk"})
     assert not is_real_prompt({"isSidechain": True, "message": {"content": "hi"}}, "hi")
     assert action_kind("Read", {}) == "look" and action_kind("Edit", {}) == "make"
     assert action_kind("Bash", {"command": "pytest -q"}) == "check"
